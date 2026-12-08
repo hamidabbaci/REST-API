@@ -2,40 +2,60 @@ package main
 
 import (
 	"database/sql"
-	"fmt"
-	"gotest1/handlers"
+	"encoding/hex"
+	"errors"
 	"log"
 	"net/http"
+	"os"
 
-	_ "github.com/go-sql-driver/mysql"
+	"gotest1/handlers"
+
+	"github.com/go-sql-driver/mysql"
 )
 
-// Main
+func setting(name, fallback string) string {
+	if value := os.Getenv(name); value != "" {
+		return value
+	}
+	return fallback
+}
+
+func run() error {
+	key, err := hex.DecodeString(os.Getenv("JWT_SECRET_HEX"))
+	if err != nil || len(key) < 32 {
+		return errors.New("JWT_SECRET_HEX must contain at least 32 hex-encoded random bytes")
+	}
+	cfg := mysql.NewConfig()
+	cfg.Net = "tcp"
+	cfg.Addr = setting("DB_ADDR", "127.0.0.1:8077")
+	cfg.User, cfg.DBName = "appuser", "myapp"
+	cfg.Passwd = os.Getenv("DB_PASSWORD")
+	if cfg.Passwd == "" {
+		return errors.New("DB_PASSWORD is required")
+	}
+	connector, err := mysql.NewConnector(cfg)
+	if err != nil {
+		return errors.New("invalid database configuration")
+	}
+	db := sql.OpenDB(connector)
+	defer db.Close()
+	if err := db.Ping(); err != nil {
+		return err
+	}
+	api := handlers.API{DB: db, JWTKey: key}
+	mux := http.NewServeMux()
+	mux.HandleFunc("/register", api.RegisterHandler)
+	mux.HandleFunc("/verify_otp", api.VerifyOTPHandler)
+	mux.HandleFunc("/login", api.LoginHandler)
+	mux.HandleFunc("/forget_password", api.ForgetPasswordHandler)
+	mux.HandleFunc("/reset_password", api.ResetPasswordHandler)
+	address := setting("HTTP_ADDR", "127.0.0.1:8080")
+	log.Printf("Listening on %s", address)
+	return http.ListenAndServe(address, mux)
+}
 
 func main() {
-	var err error
-
-	// MySQL روی Docker → پورت 8077
-	dsn := "appuser:apppass@tcp(127.0.0.1:8077)/myapp?parseTime=true"
-
-	handlers.DB, err = sql.Open("mysql", dsn)
-	if err != nil {
+	if err := run(); err != nil {
 		log.Fatal(err)
 	}
-	defer handlers.DB.Close()
-
-	if err = handlers.DB.Ping(); err != nil {
-		log.Fatal("DB error:", err)
-	}
-
-	fmt.Println("Connected to MySQL successfully")
-
-	http.HandleFunc("/register", handlers.RegisterHandler)
-	http.HandleFunc("/verify_otp", handlers.VerifyOTPHandler)
-	http.HandleFunc("/login", handlers.LoginHandler)
-	http.HandleFunc("/forget_password", handlers.ForgetPasswordHandler)
-	http.HandleFunc("/reset_password", handlers.ResetPasswordHandler)
-	// API روی 8080
-	fmt.Println("Server started at :8080")
-	log.Fatal(http.ListenAndServe(":8080", nil))
 }

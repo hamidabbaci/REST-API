@@ -12,10 +12,10 @@ type OTPData struct {
 	Expire time.Time
 }
 
-// Global variables
-
-var DB *sql.DB
-var jwtKey = []byte("my_super_secret_key")
+type API struct {
+	DB     *sql.DB
+	JWTKey []byte
+}
 
 var otpStore = struct {
 	sync.RWMutex

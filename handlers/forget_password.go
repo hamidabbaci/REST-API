@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-func ForgetPasswordHandler(w http.ResponseWriter, r *http.Request) {
+func (api *API) ForgetPasswordHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Only POST allowed", http.StatusMethodNotAllowed)
 		return
@@ -25,7 +25,7 @@ func ForgetPasswordHandler(w http.ResponseWriter, r *http.Request) {
 
 	//chek user exist yes or no?
 	var exists string
-	err := DB.QueryRow(
+	err := api.DB.QueryRow(
 		"SELECT username FROM users WHERE username = ?",
 		data.Username,
 	).Scan(&exists)

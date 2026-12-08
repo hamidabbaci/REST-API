@@ -9,7 +9,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-func LoginHandler(w http.ResponseWriter, r *http.Request) {
+func (api *API) LoginHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Only POST allowed", http.StatusMethodNotAllowed)
 		return
@@ -26,7 +26,7 @@ func LoginHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var hashedPassword string
-	err := DB.QueryRow(
+	err := api.DB.QueryRow(
 		"SELECT password FROM users WHERE username = ?",
 		data.Username,
 	).Scan(&hashedPassword)
@@ -49,7 +49,7 @@ func LoginHandler(w http.ResponseWriter, r *http.Request) {
 		"exp":      time.Now().Add(24 * time.Hour).Unix(),
 	})
 
-	tokenString, err := token.SignedString(jwtKey)
+	tokenString, err := token.SignedString(api.JWTKey)
 	if err != nil {
 		http.Error(w, "Error generating token", http.StatusInternalServerError)
 		return

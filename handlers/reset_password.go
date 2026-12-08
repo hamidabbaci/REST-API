@@ -8,7 +8,7 @@ import (
 	"golang.org/x/crypto/bcrypt"
 )
 
-func ResetPasswordHandler(w http.ResponseWriter, r *http.Request) {
+func (api *API) ResetPasswordHandler(w http.ResponseWriter, r *http.Request) {
 	if r.Method != http.MethodPost {
 		http.Error(w, "Only POST allowed", http.StatusMethodNotAllowed)
 		return
@@ -59,7 +59,7 @@ func ResetPasswordHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	// 6️⃣ آپدیت پسورد در دیتابیس
-	_, err = DB.Exec(
+	_, err = api.DB.Exec(
 		"UPDATE users SET password = ? WHERE username = ?",
 		string(hashedPassword),
 		data.Username,

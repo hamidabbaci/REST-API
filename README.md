@@ -6,14 +6,17 @@ A Go HTTP API for account registration, one-time code verification, login and pa
 
 Use Go 1.25.1 or later and Docker Compose v2 on an isolated development machine. The API listens on port 8080. The supplied Compose file maps MySQL to port 8077. The example uses disposable credentials and data.
 
-1. From the repository directory, start MySQL and wait for it to accept connections.
+1. In a macOS or Linux shell, create local secrets once and start MySQL.
 
    ```sh
-   docker compose up -d mysql
-   docker compose exec mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" mysql --protocol=tcp -h127.0.0.1 -u"$MYSQL_USER" "$MYSQL_DATABASE" -e "SELECT 1"'
+   if [ ! -f .env ]; then
+     (umask 077 && printf 'DB_PASSWORD=%s\nJWT_SECRET_HEX=%s\n' "$(openssl rand -hex 24)" "$(openssl rand -hex 32)" > .env)
+   fi
+   set -a
+   . ./.env
+   set +a
+   docker compose up -d --wait mysql
    ```
-
-   If MySQL is still initializing, repeat the second command until it succeeds.
 
    On a new MySQL data directory, Compose runs `db/01-users.sql` automatically. For an existing database missing the table, run this script once with a database administrator account.
 
@@ -50,4 +53,4 @@ Press Ctrl+C in the server terminal and run `docker compose stop mysql` to stop 
 
 Handlers live in `handlers/`, and `main.go` registers the routes and opens the database connection. OTPs expire after two minutes and are held in memory. Restarting the process clears them.
 
-The current demo returns codes in HTTP responses, uses development credentials in source and does not persist account verification. Use disposable accounts locally. Email delivery, enforced verification and externally configured credentials are needed before deploying this service for real users.
+The current demo returns codes in HTTP responses, does not persist account verification. Use disposable accounts locally. Email delivery, enforced verification are needed before deploying this service for real users.
