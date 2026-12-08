@@ -15,19 +15,9 @@ Use Go 1.25.1 or later and Docker Compose v2 on an isolated development machine.
 
    If MySQL is still initializing, repeat the second command until it succeeds.
 
-2. Create the table on the first run. Compose creates the database; the application expects the following columns.
+   On a new MySQL data directory, Compose runs `db/01-users.sql` automatically. For an existing database missing the table, run this script once with a database administrator account.
 
-   ```sh
-   docker compose exec -T mysql sh -c 'MYSQL_PWD="$MYSQL_PASSWORD" exec mysql -u"$MYSQL_USER" "$MYSQL_DATABASE"' <<'SQL'
-   CREATE TABLE IF NOT EXISTS users (
-       username VARCHAR(255) PRIMARY KEY,
-       email VARCHAR(254) NOT NULL,
-       password VARCHAR(255) NOT NULL
-   );
-   SQL
-   ```
-
-3. Run the server in the foreground.
+2. Run the server in the foreground.
 
    ```sh
    go run .
