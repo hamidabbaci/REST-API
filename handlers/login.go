@@ -26,10 +26,11 @@ func (api *API) LoginHandler(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var hashedPassword string
+	var verified bool
 	err := api.DB.QueryRow(
-		"SELECT password FROM users WHERE username = ?",
+		"SELECT password, email_verified FROM users WHERE username = ?",
 		data.Username,
-	).Scan(&hashedPassword)
+	).Scan(&hashedPassword, &verified)
 	if err != nil {
 		http.Error(w, "User not found", http.StatusUnauthorized)
 		return
@@ -41,6 +42,11 @@ func (api *API) LoginHandler(w http.ResponseWriter, r *http.Request) {
 	)
 	if err != nil {
 		http.Error(w, "Wrong username or password", http.StatusUnauthorized)
+		return
+	}
+
+	if !verified {
+		http.Error(w, "Verify your email before logging in", http.StatusForbidden)
 		return
 	}
 

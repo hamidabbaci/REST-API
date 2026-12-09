@@ -1,55 +1,39 @@
 package handlers
 
 import (
-	"encoding/json"
-	"fmt"
-	"math/rand"
+	"database/sql"
+	"errors"
 	"net/http"
-	"time"
 )
 
 func (api *API) ForgetPasswordHandler(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "Only POST allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
 	var data struct {
 		Username string `json:"username"`
 	}
-
-	if err := json.NewDecoder(r.Body).Decode(&data); err != nil {
-		http.Error(w, "Invalid JSON", http.StatusBadRequest)
+	if !readPost(w, r, &data) {
 		return
 	}
-
-	//chek user exist yes or no?
-	var exists string
-	err := api.DB.QueryRow(
-		"SELECT username FROM users WHERE username = ?",
-		data.Username,
-	).Scan(&exists)
-
+	ctx := r.Context()
+	tx, err := api.DB.BeginTx(ctx, nil)
 	if err != nil {
-		http.Error(w, "User not found", http.StatusUnauthorized)
+		authError(w, err)
 		return
 	}
-
-	//create new Otp
-	rand.Seed(time.Now().UnixNano())
-	otp := fmt.Sprintf("%06d", rand.Intn(1000000))
-
-	//otp save in engza
-	otpStore.Lock()
-	otpStore.data[data.Username] = OTPData{
-		Code:   otp,
-		Expire: time.Now().Add(2 * time.Minute),
+	defer tx.Rollback()
+	const reply = "If the account is verified, check its registered email"
+	var email string
+	err = tx.QueryRowContext(ctx, "SELECT email FROM users WHERE username=? AND email_verified=TRUE FOR UPDATE", data.Username).Scan(&email)
+	if errors.Is(err, sql.ErrNoRows) {
+		message(w, reply)
+		return
 	}
-	otpStore.Unlock()
-
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{
-		"message": "Otp verified successfully",
-		"otp":     otp,
-	})
+	if err != nil {
+		authError(w, err)
+		return
+	}
+	if err := api.issue(ctx, tx, data.Username, email, resetPurpose); err != nil {
+		authError(w, err)
+		return
+	}
+	message(w, reply)
 }

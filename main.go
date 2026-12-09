@@ -42,7 +42,7 @@ func run() error {
 	if err := db.Ping(); err != nil {
 		return err
 	}
-	api := handlers.API{DB: db, JWTKey: key}
+	api := handlers.API{DB: db, JWTKey: key, SMTPAddr: setting("SMTP_ADDR", "127.0.0.1:11025")}
 	mux := http.NewServeMux()
 	mux.HandleFunc("/register", api.RegisterHandler)
 	mux.HandleFunc("/verify_otp", api.VerifyOTPHandler)

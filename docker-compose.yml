@@ -13,11 +13,18 @@ services:
       timeout: 3s
       retries: 40
     volumes:
-      - ./db/01-users.sql:/docker-entrypoint-initdb.d/01-users.sql:ro
+      - ./db:/docker-entrypoint-initdb.d:ro
     ports:
       - "127.0.0.1:${DB_PORT:-8077}:3306"
 
+  mailpit:
+    image: axllent/mailpit:v1.26.2
+    ports:
+      - "127.0.0.1:${SMTP_PORT:-11025}:1025"
+      - "127.0.0.1:${MAIL_PORT:-18025}:8025"
+
   phpmyadmin:
+    profiles: ["admin"]
     image: phpmyadmin/phpmyadmin
     restart: always
     depends_on:

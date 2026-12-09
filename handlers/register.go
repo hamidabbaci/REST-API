@@ -1,62 +1,56 @@
 package handlers
 
 import (
-	"encoding/json"
-	"fmt"
-	"gotest1/models"
-	"math/rand"
 	"net/http"
-	"time"
+	"strings"
+
+	"gotest1/models"
 
 	"golang.org/x/crypto/bcrypt"
 )
 
 func (api *API) RegisterHandler(w http.ResponseWriter, r *http.Request) {
-	if r.Method != http.MethodPost {
-		http.Error(w, "Only POST allowed", http.StatusMethodNotAllowed)
-		return
-	}
-
 	var user models.User
-
-	if err := json.NewDecoder(r.Body).Decode(&user); err != nil {
-		http.Error(w, "Invalid JSON", http.StatusBadRequest)
+	if !readPost(w, r, &user) {
 		return
 	}
-
-	hashedPassword, err := bcrypt.GenerateFromPassword(
-		[]byte(user.Password),
-		bcrypt.DefaultCost,
-	)
+	if strings.TrimSpace(user.Username) == "" || !validEmail(user.Email) || len(user.Password) == 0 || len(user.Password) > 72 {
+		http.Error(w, "Provide a username, valid email and password of 1 to 72 bytes", http.StatusBadRequest)
+		return
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(user.Password), bcrypt.DefaultCost)
 	if err != nil {
-		http.Error(w, "Error hashing password", http.StatusInternalServerError)
+		authError(w, err)
 		return
 	}
-
-	_, err = api.DB.Exec(
-		"INSERT INTO users(username, email, password) VALUES (?,?,?)",
-		user.Username,
-		user.Email,
-		string(hashedPassword),
-	)
+	ctx := r.Context()
+	tx, err := api.DB.BeginTx(ctx, nil)
 	if err != nil {
-		http.Error(w, "Database error: "+err.Error(), http.StatusInternalServerError)
+		authError(w, err)
 		return
 	}
-
-	rand.Seed(time.Now().UnixNano())
-	otp := fmt.Sprintf("%06d", rand.Intn(1000000))
-
-	otpStore.Lock()
-	otpStore.data[user.Username] = OTPData{
-		Code:   otp,
-		Expire: time.Now().Add(2 * time.Minute),
+	defer tx.Rollback()
+	// A repeated registration can resend a code but cannot replace the original credentials.
+	_, err = tx.ExecContext(ctx, `INSERT INTO users (username, email, password) VALUES (?, ?, ?)
+		ON DUPLICATE KEY UPDATE username=users.username`, user.Username, user.Email, hash)
+	if err != nil {
+		authError(w, err)
+		return
 	}
-	otpStore.Unlock()
-
-	w.Header().Set("Content-Type", "application/json")
-	json.NewEncoder(w).Encode(map[string]string{
-		"message": "User registered successfully",
-		"otp":     otp,
-	})
+	var email, savedHash string
+	var verified bool
+	err = tx.QueryRowContext(ctx, "SELECT email,password,email_verified FROM users WHERE username=? FOR UPDATE", user.Username).Scan(&email, &savedHash, &verified)
+	if err != nil {
+		authError(w, err)
+		return
+	}
+	if verified || email != user.Email || bcrypt.CompareHashAndPassword([]byte(savedHash), []byte(user.Password)) != nil {
+		http.Error(w, "Username unavailable", http.StatusConflict)
+		return
+	}
+	if err := api.issue(ctx, tx, user.Username, email, registerPurpose); err != nil {
+		authError(w, err)
+		return
+	}
+	message(w, "Check your email to verify registration")
 }
